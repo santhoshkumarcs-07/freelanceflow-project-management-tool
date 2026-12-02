@@ -116,8 +116,8 @@ function App() {
     return status;
   };
   const switchBillingMode = async mode => {
-    try { await api('/billing/mode', { method: 'POST', body: { mode } }); await refreshBilling(); notify(`${mode[0].toUpperCase()}${mode.slice(1)} mode selected`); }
-    catch (error) { notify(error.message); }
+    try { await api('/billing/mode', { method: 'POST', body: { mode } }); await refreshBilling(); notify(`${mode[0].toUpperCase()}${mode.slice(1)} mode selected`); return true; }
+    catch (error) { notify(error.message); return false; }
   };
   const startProCheckout = async () => {
     setPaymentBusy('pro');
@@ -317,29 +317,36 @@ function PlanModal({ user, status, busy, onClose, onMode, onBuy, onCancel }) {
   const preview = !pro && mode === 'demo';
   const liveReady = Boolean(status?.liveAvailable);
   const price = status?.price?.amount ?? 499;
+  const buyPro = async () => {
+    if (mode === 'demo') {
+      const switched = await onMode('live');
+      if (!switched) return;
+    }
+    await onBuy();
+  };
   return <div className="modal-backdrop" onMouseDown={e=>e.target===e.currentTarget&&onClose()}><section className="modal plan-modal" role="dialog" aria-modal="true" aria-labelledby="plan-title">
     <div className="modal-head"><div><div className="eyebrow">WORKSPACE BILLING</div><h2 id="plan-title">Your plan</h2></div><button type="button" className="modal-close" onClick={onClose} aria-label="Close">×</button></div>
     <div className="modal-fields">
-      <div className="plan-summary"><span className="plan-summary-label">{preview ? 'DEMO EXPERIENCE' : 'CURRENT PLAN'}</span><strong>{pro ? 'Pro' : preview ? 'Pro preview' : 'Free'}</strong><span>{pro ? 'Unlimited clients and PDF invoice downloads.' : preview ? 'Pro features are unlocked for this demo workspace. No payment is requested. Switch to Live only when you are ready to buy.' : `${status?.plan === 'free' ? 'Up to two clients.' : 'Checking your current plan…'}`}</span></div>
-      <div className="plan-benefits"><h3>Pro · ₹{price}/month</h3><ul><li>Unlimited clients</li><li>Downloadable PDF invoices</li><li>Razorpay subscription management</li></ul></div>
+      <div className="plan-summary"><span className="plan-summary-label">{preview ? 'FREE DEMO PREVIEW' : 'CURRENT PLAN'}</span><strong>{pro ? 'Pro plan' : preview ? 'Pro preview' : 'Free plan'}</strong><span>{pro ? 'Your paid Pro subscription includes unlimited clients and PDF invoice downloads.' : preview ? 'This is a no-charge preview. Your account is still on the Free plan; Demo temporarily unlocks Pro features so you can explore them.' : `${status?.plan === 'free' ? 'The Free plan includes up to two clients. Upgrade to remove the limit and unlock Pro tools.' : 'Checking your current plan…'}`}</span></div>
+      <div className="plan-benefits"><h3>Pro · ₹{price}/month</h3><ul><li>Unlimited clients</li><li>Downloadable PDF invoices</li><li>Razorpay subscription management</li></ul><p className="billing-copy">Recurring monthly subscription. Cancel from this plan screen.</p></div>
       <section className="billing-mode-card" aria-label="Payment mode">
         <div className="billing-mode-heading"><span>PAYMENT MODE</span><b className={`mode-indicator mode-${mode}`}>{mode==='demo'?'DEMO':mode==='test'?'TEST':'LIVE'}</b></div>
         <div className="billing-mode-actions">
           <button type="button" className={`button ${mode==='demo'?'button-primary':'button-secondary'}`} disabled={mode==='demo'} onClick={()=>onMode('demo')}>Demo · no charges</button>
           <button type="button" className={`button ${mode==='live'?'button-primary':'button-secondary'}`} disabled={mode==='live'} onClick={()=>onMode('live')}>Switch to Live</button>
         </div>
-        {mode==='demo' && <p>Explore the workspace safely. Razorpay checkout is never opened in Demo. You can export a sample report as PDF from Reports.</p>}
+        {mode==='demo' && <p>Demo has no charges and never opens checkout by itself. Choosing Buy Pro switches to Live and opens Razorpay so you can review and complete the subscription there.</p>}
         {mode==='test' && <p>Test mode uses Razorpay sandbox. Switch to Demo for a no-checkout preview, or Live for real payments.</p>}
         {mode==='live' && <p>Live mode uses Razorpay. Checkout can create real payments, including the recurring Pro subscription.</p>}
         {!liveReady && <small className="billing-config-hint">Live is not ready yet. Add the Live Razorpay key ID, key secret, and webhook secret to the server environment, then redeploy. These values must stay server-side.</small>}
       </section>
       {!status && <p className="billing-copy">Loading plan and billing options…</p>}
       {status?.testAvailable && <details className="billing-test-option"><summary>Use Razorpay test mode</summary><p>Sandbox only. Test payments do not collect real money.</p><button type="button" className="button button-secondary" disabled={mode==='test'} onClick={()=>onMode('test')}>{mode==='test'?'Test mode selected':'Switch to Test mode'}</button></details>}
-      {!pro && mode==='demo' && <div className="billing-setup-note"><b>Try the Pro experience in Demo.</b><span>Report export is a local browser PDF preview and never charges. To buy Pro, switch to Live, then use the Razorpay checkout for ₹{price}/month.</span></div>}
-      {!pro && mode!=='demo' && <p className="billing-copy">Pro is ₹{price} per month. Continue to open Razorpay Checkout.</p>}
+      {!pro && mode==='demo' && <div className="billing-setup-note"><b>See what Pro includes, then subscribe when ready.</b><span>Demo never charges. Buy Pro switches to Live and opens Razorpay Checkout for the recurring ₹{price}/month subscription.</span></div>}
+      {!pro && mode!=='demo' && <p className="billing-copy">Razorpay Checkout will show the recurring ₹{price}/month subscription before you confirm payment.</p>}
       {pro && <div className="billing-setup-note"><b>Pro subscription {status?.subscriptionStatus || 'active'}{status?.subscriptionMode ? ` · ${status.subscriptionMode}` : ''}.</b><span>{status?.cancelAtCycleEnd ? 'Cancellation is scheduled for the end of this billing period.' : 'Pro features are active. You can cancel at the end of the current billing period.'}</span></div>}
     </div>
-    <div className="modal-actions">{pro&&!status?.cancelAtCycleEnd&&<button className="button button-secondary" type="button" onClick={onCancel}>Cancel at period end</button>}{!pro&&mode==='demo'&&<button className="button button-primary" type="button" disabled={!liveReady} onClick={()=>onMode('live')}>Switch to Live to buy Pro</button>}{!pro&&mode!=='demo'&&<button className="button button-primary" type="button" disabled={busy||!status?.[`${mode}Available`]} onClick={onBuy}>{busy?'Opening checkout…':`Buy Pro · ₹${price}/month`}</button>}<button className="button button-secondary" type="button" onClick={onClose}>Close</button></div>
+    <div className="modal-actions">{pro&&!status?.cancelAtCycleEnd&&<button className="button button-secondary" type="button" onClick={onCancel}>Cancel at period end</button>}{!pro&&<button className="button button-primary" type="button" disabled={busy||!status?.[`${mode==='demo'?'live':mode}Available`]} onClick={buyPro}>{busy?'Opening checkout…':`Buy Pro with Razorpay · ₹${price}/month`}</button>}<button className="button button-secondary" type="button" onClick={onClose}>Close</button></div>
   </section></div>;
 }
 function DemoTour({step,hasData,onStep,onLoad,onPage}) {

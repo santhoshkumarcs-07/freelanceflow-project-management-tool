@@ -77,7 +77,12 @@ if (process.env.NODE_ENV !== 'production') {
   });
 }
 
-const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: 'draft-8', legacyHeaders: false });
+const rateLimitOptions = { standardHeaders: 'draft-8', legacyHeaders: false, skipSuccessfulRequests: true };
+const loginLimiter = rateLimit({ ...rateLimitOptions, windowMs: 15 * 60 * 1000, limit: 10 });
+const registerLimiter = rateLimit({ ...rateLimitOptions, windowMs: 60 * 60 * 1000, limit: 5, skipSuccessfulRequests: false });
+// Provider calls create billable resources, so cap them separately from ordinary CRUD.
+const subscriptionCheckoutLimiter = rateLimit({ ...rateLimitOptions, windowMs: 60 * 60 * 1000, limit: 5, skipSuccessfulRequests: false });
+const invoiceOrderLimiter = rateLimit({ ...rateLimitOptions, windowMs: 15 * 60 * 1000, limit: 10, skipSuccessfulRequests: false });
 const cookieOptions = {
   httpOnly: true,
   secure: process.env.NODE_ENV === 'production',
@@ -155,7 +160,7 @@ const registerSchema = z.object({
   password: z.string().min(10).max(100),
 });
 const loginSchema = z.object({ email: z.string().trim().email().max(200).transform(v => v.toLowerCase()), password: z.string().min(1).max(100) });
-app.post('/api/auth/register', authLimiter, asyncRoute(async (req, res) => {
+app.post('/api/auth/register', registerLimiter, asyncRoute(async (req, res) => {
   const input = body(registerSchema, req.body);
   const hash = await bcrypt.hash(input.password, 12);
   let result;
@@ -169,7 +174,7 @@ app.post('/api/auth/register', authLimiter, asyncRoute(async (req, res) => {
   setSession(res, user);
   res.status(201).json({ user });
 }));
-app.post('/api/auth/login', authLimiter, asyncRoute(async (req, res) => {
+app.post('/api/auth/login', loginLimiter, asyncRoute(async (req, res) => {
   const input = body(loginSchema, req.body);
   const result = await pool.query('SELECT id,name,email,plan,password_hash FROM users WHERE email=$1', [input.email]);
   const user = result.rows[0];
@@ -241,7 +246,7 @@ app.post('/api/billing/mode', auth, asyncRoute(async (req, res) => {
   res.json({ mode });
 }));
 
-app.post('/api/billing/subscription/checkout', auth, asyncRoute(async (req, res) => {
+app.post('/api/billing/subscription/checkout', auth, subscriptionCheckoutLimiter, asyncRoute(async (req, res) => {
   const result = await pool.query(`SELECT id,plan,billing_mode,razorpay_subscription_status,razorpay_subscription_id
     FROM users WHERE id=$1`, [userIdOf(req)]);
   if (!result.rowCount) throw new HttpError(401, 'Your account is no longer available.');
@@ -321,7 +326,7 @@ const paymentCallbackSchema = z.object({
   razorpay_payment_id: z.string().min(1).max(100),
   razorpay_signature: z.string().regex(/^[a-f0-9]{64}$/i),
 });
-app.post('/api/invoices/:id/create-order', auth, asyncRoute(async (req, res) => {
+app.post('/api/invoices/:id/create-order', auth, invoiceOrderLimiter, asyncRoute(async (req, res) => {
   const account = await pool.query('SELECT billing_mode FROM users WHERE id=$1', [userIdOf(req)]);
   if (account.rows[0]?.billing_mode !== 'live') throw new HttpError(409, 'Invoice payments are available only in Live mode. Demo and Test modes cannot charge clients.');
   const razorpay = razorpayFor('live');

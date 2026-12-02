@@ -96,6 +96,135 @@
 .tour-actions { margin-top:22px; display:flex; justify-content:flex-end; gap:8px; }
 @media(max-width:760px) { .top-actions { gap:8px; } .mode-pill { padding:8px; font-size:9px; } }
 
+/* A more deliberate workspace finish: clearer hierarchy, calmer surfaces, and
+   stronger controls without changing the existing page structure. */
+:root {
+  --ink: #202820;
+  --muted: #727b72;
+  --line: #e3e8e1;
+  --green: #49654c;
+  --paper: #fff;
+  background: #f3f5f1;
+  color: var(--ink);
+}
+body { background: #f3f5f1; color: var(--ink); }
+.sidebar { width: 256px; padding: 27px 16px 16px; background: #f9faf8; border-color: #e5e9e3; }
+.brand { font-size: 17px; letter-spacing: -.7px; }
+.workspace-switch { margin-top: 30px; margin-bottom: 29px; min-height: 62px; border-radius: 10px; background: #fff; }
+.nav-group { margin-bottom: 25px; }
+.nav-heading { margin-bottom: 10px; letter-spacing: .12em; }
+.nav-item { height: 39px; border-radius: 7px; margin: 3px 0; font-size: 13px; }
+.nav-item.selected { background: #eaf0e8; color: #334d37; box-shadow: inset 2px 0 #617c60; }
+.nav-item:hover:not(.selected) { background: #f0f3ef; color: #334238; }
+.plan-card { padding: 14px; border-radius: 10px; background: #fff; }
+.plan-card>button { font-size: 11px; font-weight: 600; color: #49654c; }
+.main-area { margin-left: 256px; }
+.topbar { height: 64px; padding: 0 44px; border-color: #e5e9e3; background: rgba(250,251,249,.94); }
+.breadcrumb { font-size: 12px; }
+.top-actions { gap: 14px; }
+.mode-pill { padding: 8px 12px; border-radius: 6px; background: #f0f3ed; border-color: #e1e7de; letter-spacing: .055em; font-size: 10px; }
+.mode-pill:hover { background: #e8eee5; }
+.page-content { max-width: 1440px; padding: 48px 44px 36px; }
+.eyebrow { color: #7a8979; letter-spacing: .13em; }
+.welcome-row h1, .page-heading h1 { color: #202820; font-size: 31px; letter-spacing: -1.1px; }
+.subtitle { color: #707a70; font-size: 13px; }
+.button { min-height: 38px; padding-inline: 15px; border-radius: 6px; font-size: 11px; transition: background-color .15s ease, border-color .15s ease, transform .15s ease; }
+.button-primary { background: #3d5941; }
+.button-primary:hover { background: #304a34; transform: translateY(-1px); }
+.button-secondary:hover { background: #f5f7f4; border-color: #d4ddd2; }
+.panel, .metric, .client-card, .auth-card { border-color: #e3e8e1; border-radius: 10px; }
+.panel { background: #fff; }
+.metric { min-height: 128px; padding: 17px 18px; }
+.metric-label { color: #69756a; font-size: 11px; }
+.metric-value { color: #222d23; font-size: 29px; }
+.dashboard-grid, .lower-grid { gap: 16px; }
+.projects-panel, .tasks-panel, .hours-panel, .invoices-panel, .timer-panel { padding-top: 20px; }
+.panel-header h2, .list-title h2 { color: #2a342a; font-size: 15px; }
+.panel-header p { color: #7a847b; font-size: 11px; }
+.table-head { color: #858e84; font-size: 9px; letter-spacing: .09em; }
+.project-row { min-height: 62px; }
+.project-cell b, .task-copy b { color: #303a30; font-size: 11px; }
+.project-cell small, .task-copy small, .invoice-copy small, .entry-copy small { color: #7d877d; font-size: 10px; }
+.text-link { color: #4e6a51; font-size: 11px; }
+.text-link:hover { color: #2e4d34; text-decoration: underline; text-underline-offset: 3px; }
+.search { min-height: 36px; border-radius: 7px; border-color: #e2e7e0; }
+.global-search { width: 330px; }
+.global-search input { font-size: 11px; }
+.search:focus-within { border-color: #a8b9a5; box-shadow: 0 0 0 3px #edf2eb; }
+.icon-button { width: 34px; height: 34px; border-radius: 7px; }
+.icon-button:hover { background: #eef2ed; }
+.toolbar select, .select-button { min-height: 36px; border-color: #dfe5dd; border-radius: 6px; font-size: 11px; }
+.client-card { padding: 19px; background: #fff; }
+.client-card h2 { color: #29342a; font-size: 15px; }
+.client-card>p, .client-card-bottom { font-size: 10px; }
+.invoice-row { min-height: 52px; border-color: #e9ede8; }
+.invoice-list .invoice-row { min-height: 62px; }
+.invoice-icon { height: 30px; width: 30px; border-radius: 7px; }
+.invoice-copy b, .invoice-amount { color: #303a30; font-size: 11px; }
+.invoice-status { padding: 5px 8px; font-size: 9px; }
+.time-summary .panel { padding: 19px; }
+.time-summary .panel b { color: #273229; font-size: 26px; }
+.modal-backdrop { background: rgba(25, 33, 27, .48); backdrop-filter: blur(5px); }
+.modal { width: min(100%, 470px); padding: 26px; border: 1px solid #e3e8e1; border-radius: 12px; box-shadow: 0 24px 70px rgba(27, 39, 29, .2); }
+.modal-head { padding-bottom: 19px; border-color: #e9ede8; }
+.modal-head h2 { color: #263128; font-size: 22px; }
+.modal-close { width: 32px; height: 32px; border-radius: 6px; }
+.modal-close:hover { background: #f1f4f0; }
+.form-field>span { color: #687468; font-size: 9px; letter-spacing: .09em; }
+.form-field input, .form-field select { height: 40px; border-color: #dfe5dd; border-radius: 6px; font-size: 12px; }
+.form-field input:focus, .form-field select:focus { border-color: #8ea58b; box-shadow: 0 0 0 3px #edf2eb; }
+.auth-screen { background: radial-gradient(ellipse at 50% 0%, #edf2eb 0, #f4f6f3 52%, #f7f8f6 100%); }
+.auth-card { padding: 38px; border-radius: 14px; box-shadow: 0 12px 38px rgba(36, 48, 37, .05); }
+.auth-intro h1 { color: #263128; font-size: 29px; }
+.auth-form .form-field input { height: 44px; }
+.plan-summary { padding: 18px; border-radius: 9px; background: #f5f7f4; }
+.plan-summary strong { font-size: 25px; }
+.billing-mode-card, .billing-modes { border-color: #e1e7df; border-radius: 9px; }
+.billing-setup-note { border-radius: 8px; }
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid #9aaf96; outline-offset: 2px; }
+@media (max-width: 1080px) {
+  .sidebar { width: 224px; }
+  .main-area { margin-left: 224px; }
+  .page-content { padding-inline: 28px; }
+  .topbar { padding-inline: 28px; }
+}
+@media (max-width: 760px) {
+  .sidebar { width: 64px; }
+  .main-area { margin-left: 64px; }
+  .topbar { height: 58px; padding-inline: 14px; }
+  .page-content { padding: 29px 16px 24px; }
+  .global-search { width: min(210px, calc(100vw - 350px)); }
+  .welcome-row h1, .page-heading h1 { font-size: 25px; }
+  .modal { padding: 22px; }
+  .auth-card { padding: 28px 22px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
+}
+
+/* Keep day-to-day workspace text comfortable at normal laptop and tablet sizes. */
+.auth-screen { background: #f2f5f1; }
+.workspace-name b, .profile b { font-size: 13px; }
+.workspace-name small, .profile small { font-size: 12px; }
+.nav-item { font-size: 14px; }
+.plan-top { font-size: 12px; }
+.plan-limit, .plan-card > button { font-size: 12px; }
+.breadcrumb { font-size: 13px; }
+.global-search input { font-size: 13px; }
+.button { font-size: 13px; }
+.metric-label { font-size: 13px; }
+.metric-note, .metric-foot { font-size: 12px; }
+.panel-header h2, .list-title h2 { font-size: 17px; }
+.panel-header p { font-size: 13px; }
+.table-head { font-size: 10px; }
+.project-cell b, .task-copy b, .invoice-copy b, .invoice-amount { font-size: 13px; }
+.project-cell small, .task-copy small, .invoice-copy small, .entry-copy small { font-size: 12px; }
+.status-pill, .deadline, .budget-text span, .budget-text small { font-size: 12px; }
+.timer-hint, .timer-project { font-size: 12px; }
+.form-field input, .form-field select { font-size: 14px; }
+.form-field > span { font-size: 11px; }
+.search-results button { font-size: 13px; }
+
 /* Report print layout: export only the report content, never the application chrome. */
 .report-print-header { display: none; }
 @page { size: A4; margin: 16mm; }
