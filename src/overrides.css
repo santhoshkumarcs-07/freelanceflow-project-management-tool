@@ -375,6 +375,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .plan-modal .billing-setup-note span { color: #5f5d4d; }
   .plan-modal .billing-test-option { grid-column: 1 / -1; font-size: 13px; }
   .plan-modal .modal-actions { align-items: center; gap: 10px; }
+.modal { max-height: calc(100vh - 32px); overflow-y: auto; }
+.upgrade-top-button { min-height: 40px; padding: 0 15px; white-space: nowrap; }
+.pro-purchase-cta { width: 100%; min-height: 48px; margin-top: 14px; white-space: normal; font-size: 14px; }
   .toast { padding: 13px 18px; font-size: 13px; }
   .search-results { border-color: #dce4dc; border-radius: 9px; box-shadow: 0 14px 30px rgba(31, 43, 33, .12); }
   .search-results button { min-height: 54px; font-size: 14px; }
@@ -396,6 +399,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     .welcome-row { align-items: flex-start; gap: 12px; }
     .welcome-row h1, .page-heading h1 { font-size: 27px; }
     .global-search { width: min(190px, 32vw); }
+    .upgrade-top-button { padding-inline: 10px; font-size: 12px; }
     .plan-modal .modal-fields { grid-template-columns: 1fr; }
     .plan-modal .plan-summary, .plan-modal .plan-benefits, .plan-modal .billing-mode-card, .plan-modal .billing-setup-note { grid-column: 1; grid-row: auto; }
     .plan-modal .plan-summary { min-height: 0; }
@@ -408,6 +412,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     .topbar .breadcrumb { display: none; }
     .topbar { justify-content: flex-end; }
     .global-search { width: min(200px, 40vw); }
+    .upgrade-top-button { min-height: 36px; padding-inline: 9px; font-size: 11px; }
     .plan-modal .modal-actions { flex-wrap: wrap; }
   }
 }
