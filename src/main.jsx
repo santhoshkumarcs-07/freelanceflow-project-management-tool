@@ -45,6 +45,8 @@ function App() {
   const [filter, setFilter] = useState('All projects');
   const [timer, setTimer] = useState(null);
   const [billingStatus, setBillingStatus] = useState(null);
+  const [billingStatusError, setBillingStatusError] = useState('');
+  const [billingActionError, setBillingActionError] = useState('');
   const [paymentBusy, setPaymentBusy] = useState('');
   const [reportExportBusy, setReportExportBusy] = useState(false);
   const [demoTourStep, setDemoTourStep] = useState(-1);
@@ -72,16 +74,22 @@ function App() {
       setData(workspace); setTimer(workspace.timer); setDashboard(summary); setApiAvailable(true);
     }).catch(error => { if (alive) notify(error.message || 'Could not load your workspace.'); });
     return () => { alive = false; };
-  }, [user]);
+  }, [user, billingStatus?.mode]);
   useEffect(() => {
-    if (!user) { setBillingStatus(null); return; }
+    if (!user) { setBillingStatus(null); setBillingStatusError(''); return; }
     let alive = true;
-    api('/billing/status').then(status => { if (alive) setBillingStatus(status); }).catch(() => {});
+    api('/billing/status')
+      .then(status => { if (alive) { setBillingStatus(status); setBillingStatusError(''); } })
+      .catch(error => { if (alive) setBillingStatusError(error.message || 'Could not confirm the current payment mode.'); });
     return () => { alive = false; };
   }, [user]);
   useEffect(() => {
-    if (user && page === 'Reports') api('/reports').then(setReportData).catch(error => notify(error.message));
-  }, [user, page]);
+    if (!user || page !== 'Reports') return;
+    let alive = true;
+    setReportData(null);
+    api('/reports').then(result => { if (alive) setReportData(result); }).catch(error => { if (alive) notify(error.message); });
+    return () => { alive = false; };
+  }, [user, page, billingStatus?.mode]);
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
   useEffect(() => {
     const onShortcut = e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); searchRef.current?.focus(); setSearchOpen(true); } };
@@ -107,8 +115,9 @@ function App() {
   const openPlanDetails = async () => {
     setModal('plan');
     setBillingStatus(null);
+    setBillingStatusError('');
     try { setBillingStatus(await api('/billing/status')); }
-    catch (error) { notify(error.message); }
+    catch (error) { setBillingStatusError(error.message || 'Could not load billing status.'); notify(error.message); }
   };
   const refreshBilling = async () => {
     const status = await api('/billing/status'); setBillingStatus(status);
@@ -116,8 +125,16 @@ function App() {
     return status;
   };
   const switchBillingMode = async mode => {
-    try { await api('/billing/mode', { method: 'POST', body: { mode } }); await refreshBilling(); notify(`${mode[0].toUpperCase()}${mode.slice(1)} mode selected`); return true; }
-    catch (error) { notify(error.message); return false; }
+    setBillingActionError('');
+    try {
+      const changed = await api('/billing/mode', { method: 'POST', body: { mode } });
+      if (changed?.mode !== mode) throw new Error(`The server did not confirm ${mode} mode. Reload and try again.`);
+      const current = await refreshBilling();
+      if (current.mode !== mode) throw new Error(`The workspace still reports ${current.mode || 'an unknown'} mode. Reload and try again.`);
+      setBillingStatusError('');
+      notify(`${mode[0].toUpperCase()}${mode.slice(1)} payment mode selected. Showing the ${mode==='demo'?'Demo sample':'Live'} workspace.`);
+      return true;
+    } catch (error) { setBillingActionError(error.message || 'Payment mode could not be changed.'); notify(error.message); return false; }
   };
   const startProCheckout = async () => {
     setPaymentBusy('pro');
@@ -191,6 +208,7 @@ function App() {
   const reportMonths = reportData?.months || [];
   const reportMax = Math.max(10000,...reportMonths.map(item=>item.revenue));
   const proFeaturesAvailable = user?.plan === 'pro' || billingStatus?.mode === 'demo';
+  const canDownloadReport = user?.plan === 'pro' || billingStatus?.mode === 'demo';
   const refreshWorkspace = async () => {
     const [workspace, summary] = await Promise.all([api('/data'), api('/dashboard')]);
     setData(workspace); setTimer(workspace.timer); setDashboard(summary); return workspace;
@@ -253,6 +271,12 @@ function App() {
     catch (error) { notify(error.message); }
   };
   const loadSampleData = async () => {
+    if (billingStatus?.mode !== 'demo') {
+      setDemoTourStep(-1);
+      await openPlanDetails();
+      notify('Switch to Demo to load sample records. Your Live workspace stays separate.');
+      return;
+    }
     try { await api('/sample-data', { method: 'POST', body: {} }); await refreshWorkspace(); notify('Sample data loaded'); }
     catch (error) { notify(error.message); }
   };
@@ -269,8 +293,24 @@ function App() {
   const downloadReport = async () => {
     setReportExportBusy(true);
     try {
+      const confirmed = await api('/billing/status');
+      setBillingStatus(confirmed);
+      setBillingStatusError('');
+      if (confirmed.plan !== 'pro' && confirmed.mode !== 'demo') {
+        setModal('plan');
+        throw new Error(`The server confirms ${confirmed.mode.toUpperCase()} mode. PDF reports are available in Demo or Pro; choose Demo to preview without a charge.`);
+      }
       const response=await fetch(`${API_BASE}/api/reports/pdf`,{credentials:'include'});
-      if(!response.ok){const payload=await response.json().catch(()=>({}));throw new Error(payload.error||'Could not generate the report PDF.');}
+      if(!response.ok){
+        const payload=await response.json().catch(()=>({}));
+        if(response.status===403){
+          const latest=await api('/billing/status').catch(()=>null);
+          if(latest){setBillingStatus(latest);setBillingStatusError('');}
+          setModal('plan');
+          throw new Error(latest?.plan==='pro'?'Pro access could not be confirmed by the report service. Reload the workspace and retry.':`The report service confirms ${latest?.mode||confirmed.mode} mode. Switch to Demo for the no-charge PDF preview, or upgrade to Pro.`);
+        }
+        throw new Error(payload.error||'Could not generate the report PDF.');
+      }
       const file=URL.createObjectURL(await response.blob());
       const link=document.createElement('a');link.href=file;link.download=`freelanceflow-report-${new Date().toISOString().slice(0,10)}.pdf`;link.click();
       setTimeout(()=>URL.revokeObjectURL(file),1000);notify('Report PDF downloaded.');
@@ -288,7 +328,7 @@ function App() {
       <div className="sidebar-bottom"><div className="plan-card"><div className="plan-top"><span className="plan-dot"></span><span>{user.plan === 'pro' ? 'Pro plan' : billingStatus?.mode === 'demo' ? 'Pro preview' : 'Free plan'}</span><span className="plan-limit">{proFeaturesAvailable ? 'Unlimited clients' : `${data.clients.length}/2 clients`}</span></div><div className="plan-track"><i style={{ width: proFeaturesAvailable ? '100%' : `${Math.min(100,data.clients.length*50)}%` }} /></div><button onClick={openPlanDetails}>{user.plan === 'pro' ? 'Manage plan' : 'Upgrade to Pro'} <span>↗</span></button></div><button className="profile" onClick={signOut}><div className="avatar avatar-coral">{(user.name || 'F').slice(0,1).toUpperCase()}</div><span><b>{user.name}</b><small>Sign out</small></span><span className="chevron">↗</span></button></div>
     </aside>
     <main className="main-area">
-      <header className="topbar"><div className="breadcrumb"><span>{user.name}'s workspace</span><span className="slash">/</span><b>{page}</b></div><div className="top-actions"><button className="mode-pill" onClick={openPlanDetails} title="Change payment mode">{(billingStatus?.mode||'demo').toUpperCase()} MODE</button><button className="text-link" onClick={()=>setDemoTourStep(0)}>Guided demo</button><div className="search-wrap"><label className="search global-search"><span>⌕</span><input ref={searchRef} placeholder="Search projects, clients, tasks…" value={search} onFocus={()=>setSearchOpen(true)} onBlur={()=>setTimeout(()=>setSearchOpen(false),120)} onChange={e => { setSearch(e.target.value); setSearchOpen(true); }} onKeyDown={e=>{if(e.key==='Enter'&&searchMatches[0])openSearchMatch(searchMatches[0]);if(e.key==='Escape')setSearchOpen(false);}}/><kbd>Ctrl K</kbd></label>{searchOpen&&search&&<div className="search-results">{searchMatches.length?searchMatches.map((match,i)=><button key={`${match.page}-${match.title}-${i}`} onMouseDown={e=>e.preventDefault()} onClick={()=>openSearchMatch(match)}><span className="result-glyph">{match.page==='Projects'?'▦':match.page==='Clients'?'◉':match.page==='Tasks'?'☷':match.page==='Invoices'?'▤':'◷'}</span><span><b>{match.title}</b><small>{match.detail}</small></span><kbd>↵</kbd></button>):<div className="search-empty">No matching records</div>}</div>}</div><button className="icon-button" title="Notifications" onClick={() => notify('You’re all caught up.')}>♧<i></i></button><div className="avatar avatar-coral top-avatar">{(user.name || 'F').slice(0,1).toUpperCase()}</div></div></header>
+      <header className="topbar"><div className="breadcrumb"><span>{user.name}'s workspace</span><span className="slash">/</span><b>{page}</b></div><div className="top-actions"><button className="mode-pill" onClick={openPlanDetails} title="Change payment mode">{billingStatus ? `${billingStatus.mode.toUpperCase()} MODE` : billingStatusError ? 'MODE UNAVAILABLE' : 'CHECKING MODE…'}</button><button className="text-link" onClick={()=>setDemoTourStep(0)}>Guided demo</button><div className="search-wrap"><label className="search global-search"><span>⌕</span><input ref={searchRef} placeholder="Search projects, clients, tasks…" value={search} onFocus={()=>setSearchOpen(true)} onBlur={()=>setTimeout(()=>setSearchOpen(false),120)} onChange={e => { setSearch(e.target.value); setSearchOpen(true); }} onKeyDown={e=>{if(e.key==='Enter'&&searchMatches[0])openSearchMatch(searchMatches[0]);if(e.key==='Escape')setSearchOpen(false);}}/><kbd>Ctrl K</kbd></label>{searchOpen&&search&&<div className="search-results">{searchMatches.length?searchMatches.map((match,i)=><button key={`${match.page}-${match.title}-${i}`} onMouseDown={e=>e.preventDefault()} onClick={()=>openSearchMatch(match)}><span className="result-glyph">{match.page==='Projects'?'▦':match.page==='Clients'?'◉':match.page==='Tasks'?'☷':match.page==='Invoices'?'▤':'◷'}</span><span><b>{match.title}</b><small>{match.detail}</small></span><kbd>↵</kbd></button>):<div className="search-empty">No matching records</div>}</div>}</div><button className="icon-button" title="Notifications" onClick={() => notify('You’re all caught up.')}>♧<i></i></button><div className="avatar avatar-coral top-avatar">{(user.name || 'F').slice(0,1).toUpperCase()}</div></div></header>
       <div className="page-content">
         {page === 'Overview' && <>
           <div className="welcome-row"><div><div className="eyebrow"><span className="live-dot"></span> {new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'}).toUpperCase()}</div><h1>A good week starts here<span className="period">.</span></h1><p className="subtitle">A clear view of what’s moving, what’s due, and what you’ve earned.</p></div><button className="button button-primary" onClick={() => setModal('quick')}><span>＋</span> New entry</button></div>
@@ -303,25 +343,29 @@ function App() {
         {page === 'Tasks' && <><PageHeading title="Tasks" subtitle="Small next steps make the big work happen." action="＋ Add task" onAction={()=>setModal('task')} /><div className="panel tasks-page">{['To do','Completed'].map(status=><section key={status}><div className="task-section-head">{status}<span>{data.tasks.filter(t=>t.done===(status==='Completed')).length}</span></div>{data.tasks.filter(t=>t.done===(status==='Completed')).map(t=><div className="task-row task-page-row" key={t.id}><button className={`check-circle ${t.done?'checked':''}`} onClick={()=>toggleTask(t)}>{t.done?'✓':''}</button><span className="task-copy"><b className={t.done?'struck':''}>{t.title}</b><small>{projectName(t.projectId)}</small></span><span className="task-date">{t.due?`Due ${day(t.due)}`:'No due date'}</span><div className="record-actions"><button type="button" onClick={()=>beginEdit('tasks',t)}>Edit</button><button type="button" onClick={()=>deleteRecord('tasks',t)}>Delete</button></div></div>)}</section>)}</div></>}
         {page === 'Time' && <><PageHeading title="Time" subtitle="Know where your working hours go." action={timer?'■ Stop timer':'▶ Start timer'} onAction={()=>timer?closeTimer():setModal('timer')} /><div className="time-summary"><div className="panel"><span>This week</span><b>{hoursWeek.toFixed(1)}h</b><small>Across {new Set(data.entries.map(e=>e.projectId)).size} projects</small></div><div className="panel"><span>This month</span><b>{hoursMonth.toFixed(1)}h</b><small>Time recorded this month</small></div><div className="panel"><span>Unbilled</span><b>{money(unbilledAmount)}</b><small>Ready to invoice</small></div></div><div className="panel entries-panel"><div className="panel-header"><div><h2>Time entries</h2><p>Recent work, recorded as it happened</p></div><button className="button button-secondary" onClick={()=>setModal('quick')}>＋ Manual entry</button></div>{data.entries.map(e=><div className="entry-row" key={e.id}><span className="entry-date">{day(e.date)}</span><span className="entry-copy"><b>{e.note}</b><small>{projectName(e.projectId)} · {clientName(data.projects.find(p=>p.id===e.projectId)?.clientId)}</small></span><b>{e.hours}h</b>{e.invoiceId?<span className="entry-billed">Invoiced</span>:<div className="record-actions"><button type="button" onClick={()=>beginEdit('entries',e)}>Edit</button><button type="button" onClick={()=>deleteRecord('entries',e)}>Delete</button></div>}</div>)}</div></>}
         {page === 'Invoices' && <><PageHeading title="Invoices" subtitle="Clear, professional billing for work well done." action="＋ New invoice" onAction={()=>setModal('invoice')} /><div className="time-summary invoice-summary"><div className="panel"><span>Outstanding</span><b>{money(outstanding)}</b><small>{data.invoices.filter(i=>i.status!=='Paid').length} awaiting payment</small></div><div className="panel"><span>Paid this year</span><b>{money(paidYear)}</b><small>{data.invoices.filter(i=>i.status==='Paid').length} invoice paid</small></div><div className="panel"><span>Overdue</span><b>{money(data.invoices.filter(i=>i.status==='Overdue').reduce((s,i)=>s+i.amount,0))}</b><small>Follow up when you’re ready</small></div></div><div className="panel invoice-list"><div className="list-title"><h2>All invoices</h2><span>{data.invoices.length} total</span></div>{data.invoices.map(inv=><div className="invoice-row" key={inv.id}><span className="invoice-icon">▤</span><span className="invoice-copy"><b>{clientName(inv.clientId)}</b><small>{inv.number || inv.id} · Issued {day(inv.date)} · Due {day(inv.due)}</small></span><span className="invoice-amount">{money(inv.amount, inv.currency || 'USD')}</span><span className={`invoice-status ${inv.status.toLowerCase().replace(' ', '-')}`}>{inv.status}</span>{inv.status!=='Paid'&&<button className="text-link" type="button" disabled={Boolean(paymentBusy)||billingStatus?.invoicePaymentsConfigured===false} onClick={()=>payInvoice(inv)}>{paymentBusy===inv.id?'Opening…':billingStatus?.invoicePaymentsConfigured===false?'Payments unavailable':'Pay online'}</button>}<button className="text-link" onClick={()=>proFeaturesAvailable?downloadInvoice(inv):openPlanDetails()}>{proFeaturesAvailable?'PDF ↗':'PDF · Pro'}</button></div>)}</div></>}
-        {page === 'Reports' && <div className="report-export"><div className="report-print-header"><div><div className="eyebrow">FREELANCEFLOW · BUSINESS REPORT</div><h1>Workspace performance</h1><p>Prepared {new Date().toLocaleDateString('en-IN', { year: 'numeric', month: 'long', day: 'numeric' })}</p></div><span>CONFIDENTIAL</span></div><PageHeading title="Reports" subtitle="The numbers behind a sustainable independent practice." action={reportExportBusy?'Preparing PDF…':'Download PDF report'} disabled={reportExportBusy} onAction={downloadReport} /><div className="time-summary"><div className="panel"><span>Revenue this month</span><b>{money(reportData?.summary.revenueMonth||0)}</b><small>Paid invoices issued this month</small></div><div className="panel"><span>Outstanding</span><b>{money(reportData?.summary.outstanding??outstanding)}</b><small>Across open invoices</small></div><div className="panel"><span>Billable hours</span><b>{Number(reportData?.summary.hoursMonth||0).toFixed(1)}h</b><small>Logged this month</small></div></div><div className="panel hours-panel report-chart"><div className="panel-header"><div><h2>Revenue over time</h2><p>Monthly paid invoices, in USD</p></div><span className="range-label">Last 6 months</span></div><div className="chart"><div className="chart-guides"><span>{money(reportMax)}</span><span>{money(reportMax*.75)}</span><span>{money(reportMax*.5)}</span><span>{money(reportMax*.25)}</span><span>$0</span></div><div className="chart-bars">{reportMonths.map((item,i)=><div className="chart-col" key={`${item.month}-${i}`}><div className="bar-zone"><i className={i===reportMonths.length-1?'today':''} style={{height:`${Math.max(item.revenue?2:0,item.revenue/reportMax*100)}%`}}/></div><span>{item.month}</span></div>)}</div></div></div><div className="panel full-table"><div className="list-title"><h2>Project budget health</h2><span>Tracked against project budgets</span></div>{(reportData?.budgets||[]).map(p=><div className="project-row report-project" key={p.id}><div className="project-cell"><i className="project-color" style={{background:p.color}}/><span><b>{p.name}</b><small>{clientName(p.clientId)}</small></span></div><div className="budget-cell"><div className="budget-text"><span>{p.budget?Math.round(p.hours*(data.clients.find(c=>c.id===p.clientId)?.rate||100)/p.budget*100):0}% used</span><small>{money(p.budget)}</small></div><div className="budget-track"><i style={{width:`${p.budget?Math.min(100,p.hours*(data.clients.find(c=>c.id===p.clientId)?.rate||100)/p.budget*100):0}%`,background:p.color}}/></div></div></div>)}</div></div>}
+        {page === 'Reports' && <div className="report-export"><div className="report-print-header"><div><div className="eyebrow">FREELANCEFLOW · BUSINESS REPORT</div><h1>Workspace performance</h1><p>Prepared {new Date().toLocaleDateString('en-IN', { year: 'numeric', month: 'long', day: 'numeric' })}</p></div><span>CONFIDENTIAL</span></div><PageHeading title="Reports" subtitle="The numbers behind a sustainable independent practice." action={reportExportBusy?'Preparing PDF…':!billingStatus?'Checking access…':canDownloadReport?'Download PDF report':'PDF report · Pro'} disabled={reportExportBusy||!billingStatus} onAction={canDownloadReport?downloadReport:openPlanDetails} /><div className="time-summary"><div className="panel"><span>Revenue this month</span><b>{money(reportData?.summary.revenueMonth||0)}</b><small>Paid invoices issued this month</small></div><div className="panel"><span>Outstanding</span><b>{money(reportData?.summary.outstanding??outstanding)}</b><small>Across open invoices</small></div><div className="panel"><span>Billable hours</span><b>{Number(reportData?.summary.hoursMonth||0).toFixed(1)}h</b><small>Logged this month</small></div></div><div className="panel hours-panel report-chart"><div className="panel-header"><div><h2>Revenue over time</h2><p>Monthly paid invoices, in USD</p></div><span className="range-label">Last 6 months</span></div><div className="chart"><div className="chart-guides"><span>{money(reportMax)}</span><span>{money(reportMax*.75)}</span><span>{money(reportMax*.5)}</span><span>{money(reportMax*.25)}</span><span>$0</span></div><div className="chart-bars">{reportMonths.map((item,i)=><div className="chart-col" key={`${item.month}-${i}`}><div className="bar-zone"><i className={i===reportMonths.length-1?'today':''} style={{height:`${Math.max(item.revenue?2:0,item.revenue/reportMax*100)}%`}}/></div><span>{item.month}</span></div>)}</div></div></div><div className="panel full-table"><div className="list-title"><h2>Project budget health</h2><span>Tracked against project budgets</span></div>{(reportData?.budgets||[]).map(p=><div className="project-row report-project" key={p.id}><div className="project-cell"><i className="project-color" style={{background:p.color}}/><span><b>{p.name}</b><small>{clientName(p.clientId)}</small></span></div><div className="budget-cell"><div className="budget-text"><span>{p.budget?Math.round(p.hours*(data.clients.find(c=>c.id===p.clientId)?.rate||100)/p.budget*100):0}% used</span><small>{money(p.budget)}</small></div><div className="budget-track"><i style={{width:`${p.budget?Math.min(100,p.hours*(data.clients.find(c=>c.id===p.clientId)?.rate||100)/p.budget*100):0}%`,background:p.color}}/></div></div></div>)}</div></div>}
       </div>
     </main>
-    {modal === 'plan' ? <PlanModal user={user} status={billingStatus} busy={paymentBusy==='pro'} onClose={closeModal} onMode={switchBillingMode} onBuy={startProCheckout} onCancel={cancelPro} /> : modal && <Modal type={modal} data={data} editing={editing} onClose={closeModal} onAdd={addRecord} onUpdate={updateRecord} onStart={startTimer} onEntry={saveTimeEntry} onInvoice={createInvoice} />}
-    {demoTourStep >= 0 && <DemoTour step={demoTourStep} hasData={data.clients.length>0} onStep={setDemoTourStep} onLoad={loadSampleData} onPage={setPage} />}
+    {modal === 'plan' ? <PlanModal user={user} status={billingStatus} billingStatusError={billingStatusError} billingActionError={billingActionError} busy={paymentBusy==='pro'} onClose={closeModal} onMode={switchBillingMode} onBuy={startProCheckout} onCancel={cancelPro} /> : modal && <Modal type={modal} data={data} editing={editing} onClose={closeModal} onAdd={addRecord} onUpdate={updateRecord} onStart={startTimer} onEntry={saveTimeEntry} onInvoice={createInvoice} />}
+    {demoTourStep >= 0 && <DemoTour step={demoTourStep} hasData={billingStatus?.mode==='demo'&&data.clients.length>0} demoMode={billingStatus?.mode==='demo'} onStep={setDemoTourStep} onLoad={loadSampleData} onPage={setPage} />}
     {toast && <div className="toast"><span>✓</span>{toast}</div>}
   </div>;
 }
-function PlanModal({ user, status, busy, onClose, onMode, onBuy, onCancel }) {
+function PlanModal({ user, status, billingStatusError, billingActionError, busy, onClose, onMode, onBuy, onCancel }) {
   const pro = user.plan === 'pro';
-  const mode = status?.mode || 'demo';
+  const mode = status?.mode || 'unknown';
   const preview = !pro && mode === 'demo';
   const liveReady = Boolean(status?.liveAvailable);
+  const pendingMode = status?.subscriptionStatus === 'created' ? status?.subscriptionMode : null;
+  const checkoutMode = pendingMode || (mode === 'demo' ? 'live' : mode);
+  const checkoutReady = checkoutMode === 'live' ? Boolean(status?.liveAvailable) : checkoutMode === 'test' ? Boolean(status?.testAvailable) : false;
+  const providerModeBlocked = Boolean(pendingMode && checkoutMode !== pendingMode);
   const price = status?.price?.amount ?? 499;
   const buyPro = async () => {
-    if (mode === 'demo') {
-      const switched = await onMode('live');
+    if (mode === 'demo' || (pendingMode && mode !== pendingMode)) {
+      const switched = await onMode(checkoutMode);
       if (!switched) return;
-    }
+    } else if (!['live','test'].includes(mode)) return;
     await onBuy();
   };
   return <div className="modal-backdrop" onMouseDown={e=>e.target===e.currentTarget&&onClose()}><section className="modal plan-modal" role="dialog" aria-modal="true" aria-labelledby="plan-title">
@@ -330,30 +374,36 @@ function PlanModal({ user, status, busy, onClose, onMode, onBuy, onCancel }) {
       <div className="plan-summary"><span className="plan-summary-label">{preview ? 'FREE DEMO PREVIEW' : 'CURRENT PLAN'}</span><strong>{pro ? 'Pro plan' : preview ? 'Pro preview' : 'Free plan'}</strong><span>{pro ? 'Your paid Pro subscription includes unlimited clients and PDF invoice downloads.' : preview ? 'This is a no-charge preview. Your account is still on the Free plan; Demo temporarily unlocks Pro features so you can explore them.' : `${status?.plan === 'free' ? 'The Free plan includes up to two clients. Upgrade to remove the limit and unlock Pro tools.' : 'Checking your current plan…'}`}</span></div>
       <div className="plan-benefits"><h3>Pro · ₹{price}/month</h3><ul><li>Unlimited clients</li><li>Downloadable PDF invoices</li><li>Razorpay subscription management</li></ul><p className="billing-copy">Recurring monthly subscription. Cancel from this plan screen.</p></div>
       <section className="billing-mode-card" aria-label="Payment mode">
-        <div className="billing-mode-heading"><span>PAYMENT MODE</span><b className={`mode-indicator mode-${mode}`}>{mode==='demo'?'DEMO':mode==='test'?'TEST':'LIVE'}</b></div>
+        <div className="billing-mode-heading"><span>PAYMENT MODE</span><b className={`mode-indicator mode-${mode}`}>{mode==='unknown'?'VERIFYING':mode.toUpperCase()}</b></div>
         <div className="billing-mode-actions">
-          <button type="button" className={`button ${mode==='demo'?'button-primary':'button-secondary'}`} disabled={mode==='demo'} onClick={()=>onMode('demo')}>Demo · no charges</button>
-          <button type="button" className={`button ${mode==='live'?'button-primary':'button-secondary'}`} disabled={mode==='live'} onClick={()=>onMode('live')}>Switch to Live</button>
+          <button type="button" className={`button ${mode==='demo'?'button-primary':'button-secondary'}`} disabled={!status||mode==='demo'} onClick={()=>onMode('demo')}>Demo · no charges</button>
+          <button type="button" className={`button ${mode==='live'?'button-primary':'button-secondary'}`} disabled={!status||mode==='live'||!liveReady||(pendingMode&&pendingMode!=='live')} title={pendingMode&&pendingMode!=='live'?`A ${pendingMode} subscription is already created. Resume it in ${pendingMode} mode.`:!liveReady?'Live checkout is not configured.':''} onClick={()=>onMode('live')}>{pendingMode&&pendingMode!=='live'?`Use ${pendingMode} mode`:liveReady?'Switch to Live':'Live unavailable'}</button>
         </div>
-        {mode==='demo' && <p>Demo has no charges and never opens checkout by itself. Choosing Buy Pro switches to Live and opens Razorpay so you can review and complete the subscription there.</p>}
-        {mode==='test' && <p>Test mode uses Razorpay sandbox. Switch to Demo for a no-checkout preview, or Live for real payments.</p>}
-        {mode==='live' && <p>Live mode uses Razorpay. Checkout can create real payments, including the recurring Pro subscription.</p>}
+        {billingStatusError && <p className="auth-error" role="alert">Billing status could not be confirmed: {billingStatusError}. Payment mode and Pro features stay unavailable until the server responds.</p>}
+        {!status && !billingStatusError && <p className="billing-copy" role="status">Confirming your saved payment mode with the server…</p>}
+        {mode==='demo' && <p>Demo payment mode never opens checkout. It also uses an isolated sample workspace, separate from your Live records.</p>}
+        {mode==='test' && <p>Test payment mode uses Razorpay sandbox. Test and Live share your Live workspace records; Test transactions do not collect real money.</p>}
+        {mode==='live' && <p>Live payment mode uses production Razorpay and your Live workspace records. Demo sample data remains separate.</p>}
+        {status?.subscriptionStatus === 'created' && <p role="status">A Razorpay subscription was created in {status.subscriptionMode || 'an unknown'} mode but checkout was not completed. Demo mode can still be used. Resume in {status.subscriptionMode || 'the original'} mode; other payment modes are disabled so the app will not create a duplicate subscription.</p>}
+        {status?.subscriptionStatus && !['created','active','cancelled','completed','expired'].includes(status.subscriptionStatus) && <p role="alert">The existing Razorpay subscription is {status.subscriptionStatus} in {status.subscriptionMode || 'an unknown'} mode. It has not been cancelled. Resolve it with Razorpay before switching payment modes or starting another checkout.</p>}
+        {mode!=='unknown' && <div className="billing-data-scope"><b>WORKSPACE DATA</b><span>{mode==='demo'?'Demo sample workspace · isolated':'Live workspace · shared by Test and Live'}</span><p>Switching data modes shows the other workspace. It does not copy, replace, or delete records.</p></div>}
+        {billingActionError && <p className="auth-error" role="alert">{billingActionError}</p>}
         {!liveReady && <small className="billing-config-hint">Live is not ready yet. Add the Live Razorpay key ID, key secret, and webhook secret to the server environment, then redeploy. These values must stay server-side.</small>}
       </section>
-      {!status && <p className="billing-copy">Loading plan and billing options…</p>}
-      {status?.testAvailable && <details className="billing-test-option"><summary>Use Razorpay test mode</summary><p>Sandbox only. Test payments do not collect real money.</p><button type="button" className="button button-secondary" disabled={mode==='test'} onClick={()=>onMode('test')}>{mode==='test'?'Test mode selected':'Switch to Test mode'}</button></details>}
-      {!pro && mode==='demo' && <div className="billing-setup-note"><b>See what Pro includes, then subscribe when ready.</b><span>Demo never charges. Buy Pro switches to Live and opens Razorpay Checkout for the recurring ₹{price}/month subscription.</span></div>}
+      {!status && !billingStatusError && <p className="billing-copy">Loading plan and billing options…</p>}
+      {status?.testAvailable && <details className="billing-test-option"><summary>Use Razorpay test mode</summary><p>Sandbox only. Test payments do not collect real money.</p><button type="button" className="button button-secondary" disabled={mode==='test'||Boolean(pendingMode&&pendingMode!=='test')} title={pendingMode&&pendingMode!=='test'?`A ${pendingMode} subscription is already created. Resume it in ${pendingMode} mode.`:''} onClick={()=>onMode('test')}>{pendingMode&&pendingMode!=='test'?`Use ${pendingMode} mode`:mode==='test'?'Test mode selected':'Switch to Test mode'}</button></details>}
+      {!pro && mode==='demo' && <div className="billing-setup-note"><b>See what Pro includes, then subscribe when ready.</b><span>Demo is a no-charge sample workspace. Buy Pro opens Razorpay Checkout for the recurring ₹{price}/month plan; payment mode and workspace data are shown separately above.</span></div>}
       {!pro && mode!=='demo' && <p className="billing-copy">Razorpay Checkout will show the recurring ₹{price}/month subscription before you confirm payment.</p>}
       {pro && <div className="billing-setup-note"><b>Pro subscription {status?.subscriptionStatus || 'active'}{status?.subscriptionMode ? ` · ${status.subscriptionMode}` : ''}.</b><span>{status?.cancelAtCycleEnd ? 'Cancellation is scheduled for the end of this billing period.' : 'Pro features are active. You can cancel at the end of the current billing period.'}</span></div>}
     </div>
-    <div className="modal-actions">{pro&&!status?.cancelAtCycleEnd&&<button className="button button-secondary" type="button" onClick={onCancel}>Cancel at period end</button>}{!pro&&<button className="button button-primary" type="button" disabled={busy||!status?.[`${mode==='demo'?'live':mode}Available`]} onClick={buyPro}>{busy?'Opening checkout…':`Buy Pro with Razorpay · ₹${price}/month`}</button>}<button className="button button-secondary" type="button" onClick={onClose}>Close</button></div>
+    <div className="modal-actions">{pro&&!status?.cancelAtCycleEnd&&<button className="button button-secondary" type="button" onClick={onCancel}>Cancel at period end</button>}{!pro&&<button className="button button-primary" type="button" disabled={busy||!checkoutReady||providerModeBlocked} onClick={buyPro}>{busy?'Opening checkout…':pendingMode?`Resume ${pendingMode} checkout · ₹${price}/month`:`Buy Pro with Razorpay · ₹${price}/month`}</button>}<button className="button button-secondary" type="button" onClick={onClose}>Close</button></div>
   </section></div>;
 }
-function DemoTour({step,hasData,onStep,onLoad,onPage}) {
+function DemoTour({step,hasData,demoMode,onStep,onLoad,onPage}) {
   const pages=['Overview','Clients','Projects','Time','Invoices','Reports'];
   const page=pages[Math.min(step,pages.length-1)];
   useEffect(()=>{if(step>=0&&step<pages.length)onPage(page);},[step]);
-  return <div className="tour-backdrop"><section className="tour-card" role="dialog" aria-modal="true" aria-label="Guided demo"><div className="eyebrow">GUIDED DEMO · {Math.min(step+1,pages.length)} OF {pages.length}</div><h2>{page}</h2><p>{['Your overview brings project activity, time, and invoices together.','Search or add clients, and keep their contact details in one place.','Track project status, deadlines, and budget use.','Start a persistent timer or enter hours manually.','Create invoices from unbilled time. Demo mode never opens payment checkout.','Review revenue and project budget reports.'][Math.min(step,pages.length-1)]}</p>{!hasData&&<div className="billing-setup-note"><b>Try the workspace with sample records.</b><span>Sample records are saved to your account and can be edited or deleted.</span><button className="button button-secondary" onClick={onLoad}>Load sample data</button></div>}<div className="tour-actions"><button className="button button-secondary" onClick={()=>onStep(-1)}>Exit</button><button className="button button-secondary" disabled={step===0} onClick={()=>onStep(step-1)}>Back</button><button className="button button-primary" onClick={()=>step===pages.length-1?onStep(-1):onStep(step+1)}>{step===pages.length-1?'Finish':'Continue'}</button></div></section></div>;
+  return <div className="tour-backdrop"><section className="tour-card" role="dialog" aria-modal="true" aria-label="Guided demo"><div className="eyebrow">GUIDED DEMO · {Math.min(step+1,pages.length)} OF {pages.length}</div><h2>{page}</h2><p>{['Your overview brings project activity, time, and invoices together.','Search or add clients, and keep their contact details in one place.','Track project status, deadlines, and budget use.','Start a persistent timer or enter hours manually.','Create invoices from unbilled time. Demo mode never opens payment checkout.','Review revenue and project budget reports.'][Math.min(step,pages.length-1)]}</p>{!hasData&&<div className="billing-setup-note"><b>{demoMode?'Try the Demo sample workspace.':'Explore sample records in Demo.'}</b><span>{demoMode?'Sample records are kept in the isolated Demo workspace.':'Switch to Demo to load the sample workspace. Your Live records stay separate.'}</span><button className="button button-secondary" onClick={onLoad}>{demoMode?'Load sample data':'Open Demo settings'}</button></div>}<div className="tour-actions"><button className="button button-secondary" onClick={()=>onStep(-1)}>Exit</button><button className="button button-secondary" disabled={step===0} onClick={()=>onStep(step-1)}>Back</button><button className="button button-primary" onClick={()=>step===pages.length-1?onStep(-1):onStep(step+1)}>{step===pages.length-1?'Finish':'Continue'}</button></div></section></div>;
 }
 function formatElapsed(ms) { const total=Math.floor(ms/1000), h=String(Math.floor(total/3600)).padStart(2,'0'), m=String(Math.floor(total%3600/60)).padStart(2,'0'), s=String(total%60).padStart(2,'0'); return `${h}:${m}:${s}`; }
 function PageHeading({title,subtitle,action,onAction,disabled=false}) { return <div className="welcome-row page-heading"><div><div className="eyebrow">STUDIO SANTh <span className="slash">/</span> WORKSPACE</div><h1>{title}<span className="period">.</span></h1><p className="subtitle">{subtitle}</p></div>{action&&<button className="button button-primary" disabled={disabled} onClick={onAction}>{action}</button>}</div>; }

@@ -248,3 +248,166 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .report-export .report-project { break-inside: avoid; }
   .report-export h1, .report-export h2, .report-export p, .report-export span, .report-export b, .report-export small { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }
+
+/* Consistent workspace system across every screen, not just billing. */
+@media screen {
+  :root {
+    --ink: #202a22;
+    --muted: #68746a;
+    --line: #dce4dc;
+    --green: #49664d;
+    --paper: #ffffff;
+    color: var(--ink);
+    background: #f1f4f0;
+  }
+  body { background: #f1f4f0; color: var(--ink); font-size: 15px; }
+  .sidebar { width: 260px; padding: 26px 16px 18px; background: #f8faf7; border-color: #dfe6df; }
+  .main-area { margin-left: 260px; }
+  .brand { font-size: 18px; }
+  .workspace-switch { min-height: 64px; border-radius: 9px; }
+  .workspace-name b, .profile b { font-size: 14px; }
+  .workspace-name small, .profile small { font-size: 12px; }
+  .nav-group { margin-bottom: 25px; }
+  .nav-heading { color: #737f75; font-size: 11px; letter-spacing: .11em; margin-bottom: 9px; }
+  .nav-item { height: 42px; margin: 3px 0; border-radius: 7px; font-size: 14px; color: #4f5e52; }
+  .nav-item.selected { background: #e8efe7; box-shadow: inset 2px 0 #59765b; color: #2c4932; }
+  .nav-icon { font-size: 17px; }
+  .plan-card { padding: 15px; border-radius: 10px; }
+  .plan-top, .plan-card > button { font-size: 13px; }
+  .plan-limit { font-size: 12px; }
+  .profile { min-height: 54px; }
+  .topbar { height: 66px; padding-inline: 42px; background: rgba(250, 252, 249, .97); border-color: #dfe6df; }
+  .breadcrumb { font-size: 13px; color: #68756a; }
+  .top-actions { gap: 14px; }
+  .mode-pill { padding: 9px 12px; border-radius: 7px; font-size: 11px; letter-spacing: .06em; }
+  .global-search { width: 340px; height: 40px; border-radius: 8px; }
+  .global-search input, .local-search input { font-size: 14px; }
+  .search kbd { font-size: 11px; }
+  .page-content { max-width: 1480px; padding: 42px 42px 40px; }
+  .eyebrow { color: #6f806f; font-size: 11px; letter-spacing: .12em; }
+  .welcome-row h1, .page-heading h1 { font-size: 34px; letter-spacing: -1.25px; }
+  .subtitle { color: #626e63; font-size: 15px; line-height: 1.5; }
+  .button { min-height: 42px; padding-inline: 16px; border-radius: 7px; font-size: 14px; font-weight: 600; }
+  .button-primary { background: #3d5941; }
+  .button-primary:hover { background: #2e4833; }
+  .button-secondary { border-color: #d6e0d6; background: #fff; color: #39483b; }
+  .button-secondary:hover { background: #f4f7f3; }
+  .metrics { gap: 15px; margin-bottom: 17px; }
+  .metric { min-height: 142px; height: auto; padding: 19px; border-radius: 10px; border-color: #dce4dc; background: #fff; }
+  .metric-label { font-size: 14px; color: #58665a; }
+  .metric-value { font-size: 32px; color: #253227; }
+  .metric-note, .metric-foot { color: #657266; font-size: 13px; }
+  .metric-change { font-size: 12px; }
+  .dashboard-grid, .lower-grid { gap: 17px; }
+  .panel, .metric, .client-card { border-color: #dce4dc; border-radius: 10px; }
+  .panel { background: #fff; }
+  .projects-panel, .tasks-panel, .hours-panel, .invoices-panel, .timer-panel { padding-top: 21px; }
+  .panel-header h2, .list-title h2 { color: #263329; font-size: 18px; letter-spacing: -.3px; }
+  .panel-header p { color: #68756a; font-size: 14px; line-height: 1.45; }
+  .text-link { color: #416346; font-size: 13px; font-weight: 600; }
+  .table-head { color: #59675b; font-size: 11px; letter-spacing: .08em; }
+  .project-row { min-height: 68px; }
+  .project-cell b, .task-copy b, .invoice-copy b, .invoice-amount { color: #2e3b30; font-size: 14px; }
+  .project-cell small, .task-copy small, .invoice-copy small, .entry-copy small { color: #627065; font-size: 13px; }
+  .status-pill, .deadline, .budget-text span, .budget-text small { color: #536255; font-size: 13px; }
+  .budget-track, .plan-track { height: 6px; }
+  .panel-footer { min-height: 44px; color: #46694b; font-size: 13px; }
+  .timer-panel { padding: 21px; }
+  .timer-idle, .timer-clock { font-size: 36px; }
+  .timer-hint, .timer-project { color: #59685b; font-size: 13px; }
+  .timer-running { font-size: 11px; }
+  .tasks-panel { padding-inline: 21px; }
+  .task-row { min-height: 54px; gap: 12px; }
+  .check-circle { width: 16px; height: 16px; }
+  .task-date { color: #5e6b60; font-size: 12px; }
+  .chart-guides, .chart-col { color: #667367; font-size: 11px; }
+  .invoice-row { min-height: 58px; }
+  .invoice-icon { height: 32px; width: 32px; }
+  .invoice-status { font-size: 11px; }
+  .demo-note, .demo-note button { color: #5b695d; font-size: 12px; }
+  .toolbar { gap: 12px; margin-bottom: 16px; }
+  .local-search { height: 40px; width: min(340px, 100%); }
+  .toolbar select, .select-button { min-height: 40px; font-size: 13px; }
+  .result-count { color: #536255; font-size: 13px; }
+  .full-table { padding-inline: 20px; }
+  .client-grid { gap: 16px; }
+  .client-card { padding: 21px; }
+  .client-card h2 { font-size: 18px; }
+  .client-card > p, .client-card-bottom, .client-card-bottom b { color: #526053; font-size: 13px; }
+  .client-card-bottom b small { font-size: 12px; }
+  .add-client-card b { font-size: 14px; }
+  .add-client-card small { color: #667367; font-size: 13px; }
+  .tasks-page { padding: 23px; }
+  .task-section-head { font-size: 15px; }
+  .task-section-head span { font-size: 12px; }
+  .task-page-row { min-height: 58px; }
+  .time-summary { gap: 15px; }
+  .time-summary .panel { padding: 20px; }
+  .time-summary .panel span { color: #58665a; font-size: 14px; }
+  .time-summary .panel b { font-size: 28px; }
+  .time-summary .panel small { color: #657266; font-size: 12px; }
+  .entries-panel, .invoice-list { padding: 20px; }
+  .entry-row { min-height: 60px; }
+  .entry-date, .entry-copy b, .entry-row > b { color: #4f5d51; font-size: 13px; }
+  .entry-billed { font-size: 12px; }
+  .list-title > span { color: #657266; font-size: 13px; }
+  .modal-backdrop { background: rgba(29, 39, 31, .48); }
+  .modal { width: min(100%, 520px); padding: 28px; border-radius: 12px; border-color: #dce4dc; box-shadow: 0 18px 46px rgba(31, 43, 33, .16); }
+  .modal-head { padding-bottom: 19px; }
+  .modal-head h2 { font-size: 25px; }
+  .form-field > span { color: #526153; font-size: 13px; letter-spacing: .05em; }
+  .form-field input, .form-field select { height: 44px; font-size: 15px; }
+  .plan-modal { width: min(100%, 760px); }
+  .plan-modal .modal-fields { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 16px; align-items: start; }
+  .plan-modal .plan-summary { grid-column: 1; min-height: 170px; justify-content: center; padding: 22px; border-radius: 10px; background: #f3f7f2; }
+  .plan-modal .plan-summary-label { color: #5c6c5e; font-size: 12px; letter-spacing: .1em; }
+  .plan-modal .plan-summary strong { font-size: 28px; }
+  .plan-modal .plan-summary > span:last-child { color: #4f5f51; font-size: 14px; line-height: 1.6; }
+  .plan-modal .plan-benefits { grid-column: 2; grid-row: 1; margin: 0; padding: 20px; border: 1px solid #dce4dc; border-radius: 10px; background: #fff; }
+  .plan-modal .plan-benefits h3 { margin-bottom: 14px; font-size: 18px; }
+  .plan-modal .plan-benefits li { color: #435245; font-size: 14px; }
+  .plan-modal .billing-copy { color: #59685b; font-size: 13px; }
+  .plan-modal .billing-mode-card { grid-column: 1 / -1; padding: 17px; border-color: #dce4dc; border-radius: 10px; background: #f8faf7; }
+  .plan-modal .billing-mode-heading > span { color: #526153; font-size: 12px; }
+  .plan-modal .billing-mode-card p, .plan-modal .billing-config-hint { color: #546256; font-size: 13px; line-height: 1.5; }
+  .plan-modal .billing-mode-actions { gap: 10px; }
+  .plan-modal .billing-setup-note { grid-column: 1 / -1; padding: 14px 16px; border-radius: 9px; font-size: 13px; }
+  .plan-modal .billing-setup-note span { color: #5f5d4d; }
+  .plan-modal .billing-test-option { grid-column: 1 / -1; font-size: 13px; }
+  .plan-modal .modal-actions { align-items: center; gap: 10px; }
+  .toast { padding: 13px 18px; font-size: 13px; }
+  .search-results { border-color: #dce4dc; border-radius: 9px; box-shadow: 0 14px 30px rgba(31, 43, 33, .12); }
+  .search-results button { min-height: 54px; font-size: 14px; }
+  .search-results small { color: #5b695d; font-size: 12px; }
+  button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid #8ca58a; outline-offset: 2px; }
+  @media (max-width: 1120px) {
+    .sidebar { width: 232px; }
+    .main-area { margin-left: 232px; }
+    .topbar { padding-inline: 28px; }
+    .page-content { padding-inline: 28px; }
+    .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 760px) {
+    .sidebar { width: 64px; padding-inline: 9px; }
+    .main-area { margin-left: 64px; }
+    .topbar { padding-inline: 12px; gap: 8px; }
+    .top-actions { gap: 7px; }
+    .page-content { padding: 26px 14px 24px; }
+    .welcome-row { align-items: flex-start; gap: 12px; }
+    .welcome-row h1, .page-heading h1 { font-size: 27px; }
+    .global-search { width: min(190px, 32vw); }
+    .plan-modal .modal-fields { grid-template-columns: 1fr; }
+    .plan-modal .plan-summary, .plan-modal .plan-benefits, .plan-modal .billing-mode-card, .plan-modal .billing-setup-note { grid-column: 1; grid-row: auto; }
+    .plan-modal .plan-summary { min-height: 0; }
+  }
+  @media (max-width: 520px) {
+    .metrics { grid-template-columns: 1fr; }
+    .dashboard-grid, .lower-grid { grid-template-columns: 1fr; }
+    .time-summary, .invoice-summary { grid-template-columns: 1fr; }
+    .client-grid { grid-template-columns: 1fr; }
+    .topbar .breadcrumb { display: none; }
+    .topbar { justify-content: flex-end; }
+    .global-search { width: min(200px, 40vw); }
+    .plan-modal .modal-actions { flex-wrap: wrap; }
+  }
+}
